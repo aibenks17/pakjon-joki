@@ -1212,6 +1212,7 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
                   <option value="Epic">Epic</option>
                   <option value="Legend">Legend</option>
                   <option value="Mythic">Mythic</option>
+                  <option value="Mythical Honor">Mythical Honor</option>
                   <option value="Mythical Glory">Mythical Glory</option>
                 </select>
                 <span class="field-err">Pilih rank awal.</span>
@@ -1222,6 +1223,7 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
                   <option value="">-- Pilih rank tujuan --</option>
                   <option value="Legend">Legend</option>
                   <option value="Mythic">Mythic</option>
+                  <option value="Mythical Honor">Mythical Honor</option>
                   <option value="Mythical Glory">Mythical Glory</option>
                   <option value="Mythical Immortal">Mythical Immortal</option>
                 </select>
@@ -1619,6 +1621,10 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
 
       <!-- PANE: PESANAN -->
       <div class="admin-pane" id="apane-pesanan">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+          <small style="font-size:.76rem;color:var(--text-400)" id="adminOrderCount">Menampilkan semua pesanan</small>
+          <button type="button" class="btn-secondary" id="refreshOrdersSheetBtn" style="padding:7px 12px;font-size:.76rem">Refresh dari Google Sheet</button>
+        </div>
         <div class="admin-price-list" id="adminOrderList"></div>
       </div>
 
@@ -1913,7 +1919,8 @@ const PAYMENT_GROUPS = [
   }
 ];
 
-const RANK_ORDER = { 'Epic':0, 'Legend':1, 'Mythic':2, 'Mythical Glory':3, 'Mythical Immortal':4 };
+const RANK_ORDER = { 'Epic':0, 'Legend':1, 'Mythic':2, 'Mythical Honor':3, 'Mythical Glory':4, 'Mythical Immortal':5 };
+const RANK_STARS = { 'Epic':0, 'Legend':25, 'Mythic':50, 'Mythical Honor':75, 'Mythical Glory':100, 'Mythical Immortal':150 };
 
 const PROMO_STORAGE_KEY = 'pakjon_joki_promos_v1';
 const DEFAULT_PROMOS = [
@@ -2273,9 +2280,17 @@ function updateRankEst(){
   const el = document.getElementById('rankEst');
   if(!from || !to){ el.innerHTML = 'Pilih rank awal &amp; tujuan untuk melihat estimasi kenaikan tier.'; return; }
   const diff = RANK_ORDER[to] - RANK_ORDER[from];
-  el.innerHTML = diff <= 0
-    ? 'Rank tujuan harus <strong>lebih tinggi</strong> dari rank awal.'
-    : `Estimasi kenaikan: <strong>${diff} tier</strong> (${from} → ${to}).`;
+  if(diff <= 0){
+    el.innerHTML = 'Rank tujuan harus <strong>lebih tinggi</strong> dari rank awal.';
+    return;
+  }
+  const starDiff = (RANK_STARS[to] ?? 0) - (RANK_STARS[from] ?? 0);
+  if(state.selectedVariant && state.selectedVariant.needsRank && state.selectedVariant.unit === 'bintang' && starDiff > 0){
+    el.innerHTML = `Otomatis dihitung: <strong>${starDiff} bintang</strong> (${from} → ${to}). Bisa disesuaikan manual di atas jika sudah ada bintang berjalan.`;
+    setQty(starDiff);
+  } else {
+    el.innerHTML = `Estimasi kenaikan: <strong>${diff} tier</strong> · ~<strong>${starDiff} bintang</strong> (${from} → ${to}).`;
+  }
 }
 
 /* EVENTS */
@@ -3071,15 +3086,43 @@ async function syncFromSheet(showNotice, overrideUrl){
       })).filter(p => p.code);
       persistPromos(promos);
     }
+    if(Array.isArray(data.orders)){
+      const map = new Map();
+      data.orders.forEach(o => {
+        if(!o || !o.invoice) return;
+        const inv = String(o.invoice).trim();
+        map.set(inv.toUpperCase(), {
+          invoice: inv,
+          createdAt: String(o.createdAt || ''),
+          service: String(o.service || ''),
+          qty: String(o.qty || ''),
+          rankRoute: String(o.rankRoute || ''),
+          userId: String(o.userId || ''),
+          wa: String(o.wa || ''),
+          payment: String(o.payment || ''),
+          total: o.total,
+          promo: String(o.promo || ''),
+          status: String(o.status || 'Pending')
+        });
+      });
+      orders.forEach(o => {
+        const key = String(o.invoice || '').toUpperCase();
+        if(key && !map.has(key)) map.set(key, o);
+      });
+      orders = Array.from(map.values());
+      persistOrders(orders);
+    }
     renderVariants();
     renderPayments();
     updateSummary();
     if(document.getElementById('adminPriceList')) renderAdminPriceList();
     renderPromoList();
+    renderAdminOrders();
     refreshBackupBox();
     if(showNotice){
-      setSheetStatus(`Tersinkron! (${(data.prices || []).length} harga, ${(data.promos || []).length} promo)`, false);
-      showToast('Data berhasil ditarik dari Google Sheets!', 'success');
+      const oCount = Array.isArray(data.orders) ? data.orders.length : orders.length;
+      setSheetStatus(`Tersinkron! (${(data.prices || []).length} harga, ${(data.promos || []).length} promo, ${oCount} order)`, false);
+      showToast('Semua data & pesanan ditarik dari Google Sheets!', 'success');
     }
     return true;
   }catch(e){
@@ -3109,7 +3152,7 @@ function renderTrxCardsHtml(matches){
       </div>
       <div class="trx-card-meta">
         <div><strong>${o.service}</strong> (${o.qty})${o.rankRoute ? ' · ' + o.rankRoute : ''}</div>
-        <div>Akun: ${o.userId} · Bayar: ${o.payment} · <strong>${formatRupiah(Number(o.total) || 0)}</strong></div>
+        <div>Akun: ${o.userId} · Bayar: ${o.payment} · <strong>${typeof o.total === 'number' || /^\d+$/.test(String(o.total || '').trim()) ? formatRupiah(Number(o.total) || 0) : escapeHtmlStr(o.total || 'Rp 0')}</strong></div>
         <div style="color:var(--text-400);font-size:.72rem;margin-top:2px">${o.createdAt}</div>
       </div>
     </div>`;
@@ -3169,16 +3212,18 @@ document.getElementById('cekTrxInput').addEventListener('keydown', e => { if(e.k
 
 function renderAdminOrders(){
   const wrap = document.getElementById('adminOrderList');
+  const cnt = document.getElementById('adminOrderCount');
   if(!wrap) return;
+  if(cnt) cnt.textContent = `Total: ${orders.length} pesanan`;
   if(!orders.length){
-    wrap.innerHTML = '<div class="summary-empty" style="margin:0">Belum ada pesanan masuk di browser ini.</div>';
+    wrap.innerHTML = '<div class="summary-empty" style="margin:0">Belum ada pesanan. Klik Refresh dari Google Sheet untuk menarik data terbaru.</div>';
     return;
   }
   wrap.innerHTML = orders.map((o, idx) => `
     <div class="admin-order-row">
       <div class="admin-order-info">
         <strong>${o.invoice}</strong> · ${o.service} (${o.qty})<br>
-        ${o.userId} · ${o.wa} · ${formatRupiah(o.total)}<br>
+        ${escapeHtmlStr(o.userId)} · ${escapeHtmlStr(o.wa)} · ${typeof o.total === 'number' || /^\d+$/.test(String(o.total || '').trim()) ? formatRupiah(Number(o.total) || 0) : escapeHtmlStr(o.total || 'Rp 0')}<br>
         <span style="font-size:.7rem;color:var(--text-400)">${o.createdAt}</span>
       </div>
       <div class="admin-order-actions">
@@ -3211,9 +3256,16 @@ function renderAdminOrders(){
 
 document.querySelectorAll('.admin-tab').forEach(tab => {
   if(tab.dataset.atab === 'pesanan'){
-    tab.addEventListener('click', renderAdminOrders);
+    tab.addEventListener('click', () => {
+      renderAdminOrders();
+      if(getSheetUrl()) syncFromSheet(false);
+    });
   }
 });
+const _refOrdBtn = document.getElementById('refreshOrdersSheetBtn');
+if(_refOrdBtn){
+  _refOrdBtn.addEventListener('click', () => syncFromSheet(true));
+}
 
 applyStoreSettings();
 
