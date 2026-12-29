@@ -570,6 +570,12 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
   color:#FF9EB0;border-radius:7px;padding:4px 9px;font-size:.72rem;font-weight:700;cursor:pointer;
 }
 .promo-remove-btn:hover{background:rgba(255,90,120,.26)}
+.worker-save-btn{
+  background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.42);
+  color:#86EFAC;border-radius:7px;padding:6px 10px;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap;
+}
+.worker-save-btn:hover{background:rgba(34,197,94,.28)}
+.worker-save-btn:disabled{opacity:.65;cursor:default}
 .promo-list-wrap{display:flex;flex-direction:column;gap:9px;margin-bottom:16px}
 .promo-item-row{
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
@@ -3310,7 +3316,10 @@ function renderAdminOrders(){
         <span style="font-size:.7rem;color:var(--text-400)">${o.createdAt}</span>
       </div>
       <div class="admin-order-actions" style="flex-wrap:wrap">
-        <input type="text" class="input" style="padding:6px 9px;font-size:.75rem;width:120px" placeholder="Nama worker" value="${escapeHtmlStr(o.worker || '')}" data-order-worker="${idx}">
+        <div style="display:flex;align-items:center;gap:5px">
+          <input type="text" class="input" style="padding:6px 9px;font-size:.75rem;width:120px" placeholder="Nama worker" value="${escapeHtmlStr(o.worker || '')}" data-order-worker="${idx}">
+          <button type="button" class="worker-save-btn" data-save-worker="${idx}">Simpan</button>
+        </div>
         <select class="select" style="padding:6px 28px 6px 9px;font-size:.76rem;width:auto" data-order-status="${idx}">
           ${['Pending','Proses','Selesai','Batal'].map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
         </select>
@@ -3319,27 +3328,52 @@ function renderAdminOrders(){
     </div>
   `).join('');
 
+  const syncWorker = (idx, force) => {
+    const inp = wrap.querySelector(`[data-order-worker="${idx}"]`);
+    const btn = wrap.querySelector(`[data-save-worker="${idx}"]`);
+    if(!inp || !orders[idx]) return;
+    const val = inp.value.trim();
+    if(!force && (orders[idx].worker || '') === val) return;
+    orders[idx].worker = val;
+    persistOrders(orders);
+    const _wkSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: orders[idx].status || 'Pending', worker: val });
+    showToast(_wkSynced ? `Worker "${val || '-'}" disimpan & disinkron ke Sheet.` : `Worker "${val || '-'}" disimpan lokal.`, 'success');
+    if(btn){
+      btn.textContent = 'Tersimpan ✓';
+      btn.disabled = true;
+      setTimeout(() => { btn.textContent = 'Simpan'; btn.disabled = false; }, 1400);
+    }
+  };
+
   wrap.querySelectorAll('[data-order-status]').forEach(sel => {
     sel.addEventListener('change', () => {
       const idx = parseInt(sel.dataset.orderStatus, 10);
+      const inp = wrap.querySelector(`[data-order-worker="${idx}"]`);
+      if(inp) orders[idx].worker = inp.value.trim();
       orders[idx].status = sel.value;
       persistOrders(orders);
       const _stSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: sel.value, worker: orders[idx].worker || '' });
       showToast(_stSynced ? `Status diubah ke ${sel.value} & disinkron ke Sheet.` : `Status pesanan diubah ke ${sel.value}.`, 'success');
     });
   });
+  wrap.querySelectorAll('[data-save-worker]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.saveWorker, 10);
+      syncWorker(idx, true);
+    });
+  });
   wrap.querySelectorAll('[data-order-worker]').forEach(inp => {
-    const saveWorker = () => {
+    inp.addEventListener('change', () => {
       const idx = parseInt(inp.dataset.orderWorker, 10);
-      const val = inp.value.trim();
-      if((orders[idx].worker || '') === val) return;
-      orders[idx].worker = val;
-      persistOrders(orders);
-      const _wkSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: orders[idx].status || 'Pending', worker: val });
-      showToast(_wkSynced ? `Worker "${val || '-'}" disimpan & disinkron ke Sheet.` : `Worker diperbarui.`, 'success');
-    };
-    inp.addEventListener('change', saveWorker);
-    inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } });
+      syncWorker(idx, false);
+    });
+    inp.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        const idx = parseInt(inp.dataset.orderWorker, 10);
+        syncWorker(idx, true);
+      }
+    });
   });
   wrap.querySelectorAll('[data-del-order]').forEach(btn => {
     btn.addEventListener('click', () => {
