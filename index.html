@@ -1913,7 +1913,9 @@ function renderWorkerDirectory(){
       const idx = parseInt(btn.dataset.delWorker, 10);
       workerDirectory.splice(idx, 1);
       persistWorkers(workerDirectory);
+      const _wdDel = pushWorkersToSheet();
       renderWorkerDirectory();
+      showToast(_wdDel ? 'Worker dihapus & disinkron ke Sheet.' : 'Worker dihapus lokal.', 'success');
     });
   });
 }
@@ -1932,10 +1934,11 @@ function bindWorkerDirForm(){
     if(existingIdx >= 0) workerDirectory[existingIdx] = { name, wa };
     else workerDirectory.push({ name, wa });
     persistWorkers(workerDirectory);
+    const _wdSync = pushWorkersToSheet();
     renderWorkerDirectory();
     nameInp.value = '';
     waInp.value = '';
-    showToast(`No. WA ${name} (${wa}) disimpan.`, 'success');
+    showToast(_wdSync ? `No. WA ${name} (${wa}) disimpan & disinkron ke Sheet.` : `No. WA ${name} (${wa}) disimpan lokal.`, 'success');
   };
   addBtn.addEventListener('click', doAdd);
   waInp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); doAdd(); } });
@@ -3205,6 +3208,10 @@ function pushPromosToSheet(){
   return postToSheet({ action: 'savePromos', promos });
 }
 
+function pushWorkersToSheet(){
+  return postToSheet({ action: 'saveWorkers', workers: workerDirectory });
+}
+
 function pushPaymentsToSheet(){
   const qrisVal = (payDest.qrisUrl && payDest.qrisUrl.length <= 45000) ? payDest.qrisUrl : '';
   const rows = [{ id:'QRIS', account:'QRIS', holder:'', qrisUrl: qrisVal }];
@@ -3323,6 +3330,16 @@ async function syncFromSheet(showNotice, overrideUrl){
       persistTestimonials(testimonials);
       renderPublicTestimonials();
       renderAdminTestimonials();
+    }
+    if(Array.isArray(data.workers)){
+      workerDirectory = data.workers
+        .filter(w => w && String(w.name || '').trim() && String(w.wa || '').trim())
+        .map(w => ({
+          name: String(w.name).trim(),
+          wa: normalizeWorkerWa(w.wa)
+        }));
+      persistWorkers(workerDirectory);
+      renderWorkerDirectory();
     }
     renderVariants();
     renderPayments();
