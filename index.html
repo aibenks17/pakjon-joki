@@ -1335,7 +1335,7 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
             </div>
             <div>
               <h3>Butuh Bantuan?</h3>
-              <p>Kamu bisa <a href="https://wa.me/6281234567890" target="_blank" rel="noopener">hubungi admin disini</a> (+62 812-3456-7890).</p>
+              <p>Kamu bisa <a href="https://wa.me/6281234567890" target="_blank" rel="noopener">hubungi admin disini</a> (<span id="waAdminDisplay">+62 812-3456-7890</span>).</p>
             </div>
           </div>
         </div>
@@ -2696,8 +2696,13 @@ document.getElementById('sendWaBtn').addEventListener('click', () => {
 
 /* ADMIN PANEL CONTROLLER */
 function applyStoreSettings(){
-  WA_ADMIN = (storeSettings.waNumber || '6281234567890').replace(/\D/g, '') || '6281234567890';
+  let _waRaw = (storeSettings.waNumber || '6281234567890').replace(/\D/g, '');
+  if(_waRaw.startsWith('0')) _waRaw = '62' + _waRaw.slice(1);
+  if(_waRaw.startsWith('8')) _waRaw = '62' + _waRaw;
+  WA_ADMIN = _waRaw || '6281234567890';
   document.querySelectorAll('a[href^="https://wa.me/"]').forEach(a => { a.href = `https://wa.me/${WA_ADMIN}`; });
+  const _waDisp = document.getElementById('waAdminDisplay');
+  if(_waDisp) _waDisp.textContent = '+' + WA_ADMIN;
   const mail = storeSettings.email || 'admin@pakjonjoki.id';
   document.querySelectorAll('a[href^="mailto:"]').forEach(a => { a.href = `mailto:${mail}`; });
   const etaStrong = document.querySelector('.eta-box strong:nth-of-type(2)');
@@ -2820,11 +2825,12 @@ document.getElementById('adminSavePricesBtn').addEventListener('click', () => {
     if(v && !isNaN(val) && val >= 0){ v.price = val; map[v.id] = val; }
   });
   persistPrices(map);
+  const _pSynced = pushPricesToSheet();
   renderVariants();
   renderPayments();
   updateSummary();
   refreshBackupBox();
-  showToast('Semua harga berhasil disimpan!', 'success');
+  showToast(_pSynced ? 'Harga disimpan & disinkron ke Google Sheet!' : 'Semua harga berhasil disimpan!', 'success');
 });
 
 document.getElementById('adminResetPricesBtn').addEventListener('click', () => {
@@ -2843,7 +2849,9 @@ document.getElementById('adminResetPricesBtn').addEventListener('click', () => {
 
 document.getElementById('saveStoreCfgBtn').addEventListener('click', () => {
   const name = document.getElementById('cfgStoreName').value.trim() || 'PAKJON JOKI';
-  const wa = document.getElementById('cfgWaNumber').value.replace(/\D/g, '') || '6281234567890';
+  let wa = document.getElementById('cfgWaNumber').value.replace(/\D/g, '') || '6281234567890';
+  if(wa.startsWith('0')) wa = '62' + wa.slice(1);
+  if(wa.startsWith('8')) wa = '62' + wa;
   const email = document.getElementById('cfgEmail').value.trim() || 'admin@pakjonjoki.id';
   const eta = document.getElementById('cfgEta').value.trim() || '12–48 jam';
   const newPin = document.getElementById('cfgNewPin').value.trim();
@@ -2858,10 +2866,11 @@ document.getElementById('saveStoreCfgBtn').addEventListener('click', () => {
     sheetUrl
   };
   persistSettings(storeSettings);
+  const _sSynced = pushSettingsToSheet();
   applyStoreSettings();
   refreshBackupBox();
   document.getElementById('cfgNewPin').value = '';
-  showToast('Pengaturan toko berhasil disimpan!', 'success');
+  showToast(_sSynced ? 'Pengaturan toko disimpan & disinkron ke Google Sheet!' : 'Pengaturan toko berhasil disimpan!', 'success');
 });
 
 document.getElementById('copyBackupBtn').addEventListener('click', () => {
@@ -2943,17 +2952,55 @@ function setSheetStatus(msg, isErr){
   el.style.color = isErr ? '#f87171' : 'var(--text-300)';
 }
 
-function sendOrderToSheet(orderRecord){
+function postToSheet(payload){
   const url = getSheetUrl();
-  if(!url) return;
+  if(!url) return false;
   try{
     fetch(url, {
       method: 'POST',
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'createOrder', order: orderRecord })
+      body: JSON.stringify(payload)
     }).catch(() => {});
-  }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+
+function sendOrderToSheet(orderRecord){
+  postToSheet({ action: 'createOrder', order: orderRecord });
+}
+
+function pushSettingsToSheet(){
+  return postToSheet({
+    action: 'saveSettings',
+    settings: {
+      storeName: storeSettings.storeName,
+      waNumber: storeSettings.waNumber,
+      email: storeSettings.email,
+      eta: storeSettings.eta
+    }
+  });
+}
+
+function pushPricesToSheet(){
+  return postToSheet({
+    action: 'savePrices',
+    prices: VARIANTS.map(v => ({ id: v.id, name: v.name, price: v.price }))
+  });
+}
+
+function pushPromosToSheet(){
+  return postToSheet({ action: 'savePromos', promos });
+}
+
+function pushPaymentsToSheet(){
+  const qrisVal = (payDest.qrisUrl && payDest.qrisUrl.length <= 45000) ? payDest.qrisUrl : '';
+  const rows = [{ id:'QRIS', account:'QRIS', holder:'', qrisUrl: qrisVal }];
+  Object.keys(DEFAULT_PAY_DEST.accounts).forEach(k => {
+    const acc = payDest.accounts[k] || { number:'', holder:'' };
+    rows.push({ id: k, account: acc.number || '', holder: acc.holder || '', qrisUrl: '' });
+  });
+  return postToSheet({ action: 'savePayments', payments: rows });
 }
 
 async function syncFromSheet(showNotice, overrideUrl){
@@ -2974,7 +3021,7 @@ async function syncFromSheet(showNotice, overrideUrl){
       storeSettings = {
         ...storeSettings,
         storeName: s.storeName || storeSettings.storeName,
-        waNumber: s.waNumber ? String(s.waNumber).replace(/\D/g, '') : storeSettings.waNumber,
+        waNumber: s.waNumber ? (d => d.startsWith('0') ? '62'+d.slice(1) : (d.startsWith('8') ? '62'+d : d))(String(s.waNumber).replace(/\D/g, '')) : storeSettings.waNumber,
         email: s.email || storeSettings.email,
         eta: s.eta || storeSettings.eta,
         sheetUrl: url
@@ -3145,9 +3192,11 @@ function renderAdminOrders(){
 
   wrap.querySelectorAll('[data-order-status]').forEach(sel => {
     sel.addEventListener('change', () => {
-      orders[parseInt(sel.dataset.orderStatus, 10)].status = sel.value;
+      const idx = parseInt(sel.dataset.orderStatus, 10);
+      orders[idx].status = sel.value;
       persistOrders(orders);
-      showToast(`Status pesanan diubah ke ${sel.value}.`, 'success');
+      const _stSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: sel.value });
+      showToast(_stSynced ? `Status diubah ke ${sel.value} & disinkron ke Sheet.` : `Status pesanan diubah ke ${sel.value}.`, 'success');
     });
   });
   wrap.querySelectorAll('[data-del-order]').forEach(btn => {
@@ -3303,8 +3352,10 @@ if(_savePayBtn){
       };
     });
     persistPayDest(payDest);
+    const _paySynced = pushPaymentsToSheet();
     refreshBackupBox();
-    showToast('Rekening & QRIS berhasil disimpan!', 'success');
+    const _tooBigQris = payDest.qrisUrl && payDest.qrisUrl.startsWith('data:') && payDest.qrisUrl.length > 45000;
+    showToast(_tooBigQris ? 'Rekening tersimpan ke Sheet (QRIS upload terlalu besar, pakai link imgbb untuk sinkron global).' : (_paySynced ? 'Rekening & QRIS disimpan & disinkron ke Google Sheet!' : 'Rekening & QRIS berhasil disimpan!'), 'success');
   });
 }
 
