@@ -939,6 +939,23 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
 .toast.error{border-color:rgba(255,90,120,.65);color:#FFD0D9}
 .toast.success{border-color:rgba(48,217,146,.65);color:#C8FFE7}
 .hidden{display:none!important}
+
+.pay-dest-box{margin:12px 0;padding:12px 14px;border-radius:12px;background:rgba(245,197,66,.07);border:1px solid rgba(245,197,66,.32)}
+.pay-dest-title{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--gold-300,#fde68a);margin-bottom:6px}
+.pay-dest-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pay-dest-num{font-family:monospace;font-size:1.02rem;font-weight:700;color:#fff;letter-spacing:.03em;word-break:break-all}
+.pay-dest-holder{font-size:.78rem;color:var(--text-300);margin-top:3px}
+.pay-dest-copy{padding:6px 12px;border-radius:8px;border:1px solid rgba(245,197,66,.45);background:rgba(245,197,66,.16);color:#fde68a;font-size:.76rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.pay-dest-copy:hover{background:rgba(245,197,66,.28)}
+.pay-dest-qris{display:block;max-width:210px;width:100%;height:auto;margin:8px auto 6px;border-radius:10px;background:#fff;padding:6px;border:1px solid rgba(255,255,255,.15)}
+.pay-dest-hint{font-size:.73rem;color:var(--text-300);text-align:center;margin-top:4px}
+.admin-pay-grid{display:grid;grid-template-columns:1fr;gap:10px}
+.admin-pay-row{display:grid;grid-template-columns:110px 1fr 1fr;gap:8px;align-items:center;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--border)}
+.admin-pay-row strong{font-size:.8rem;color:#fff}
+@media(max-width:600px){.admin-pay-row{grid-template-columns:1fr;gap:6px}}
+.qris-preview-wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.qris-preview-img{width:76px;height:76px;object-fit:contain;background:#fff;border-radius:8px;padding:4px;border:1px solid var(--border);display:none}
+
 </style>
 </head>
 <body>
@@ -1586,6 +1603,7 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
       <button type="button" class="admin-tab active" data-atab="harga">Harga &amp; Paket</button>
       <button type="button" class="admin-tab" data-atab="pesanan">Pesanan</button>
       <button type="button" class="admin-tab" data-atab="promo">Kode Promo</button>
+      <button type="button" class="admin-tab" data-atab="rekening">Rekening &amp; QRIS</button>
       <button type="button" class="admin-tab" data-atab="toko">Toko &amp; WA</button>
       <button type="button" class="admin-tab" data-atab="backup">Backup JSON</button>
     </div>
@@ -1607,6 +1625,27 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
       <!-- PANE: KODE PROMO -->
       <div class="admin-pane" id="apane-promo">
         <div id="adminPromoSlot"></div>
+      </div>
+
+      <!-- PANE: REKENING & QRIS -->
+      <div class="admin-pane" id="apane-rekening">
+        <p style="font-size:.8rem;color:var(--text-300);margin-bottom:10px">Isi nomor rekening / e-wallet &amp; atas nama untuk tiap metode pembayaran. Nomor yang diisi otomatis tampil + tombol Salin di modal konfirmasi saat pembeli checkout.</p>
+        <div class="field" style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--border)">
+          <label for="cfgQrisUrl">Gambar QRIS Tujuan (Tempel URL gambar atau Upload dari HP/PC)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" id="cfgQrisUrl" class="input" style="flex:1;min-width:200px" placeholder="https://.../qris.png atau upload file di samping">
+            <label class="btn-secondary" style="cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap">Upload QRIS<input type="file" id="cfgQrisFile" accept="image/*" style="display:none"></label>
+            <button type="button" class="promo-remove-btn" id="cfgQrisClearBtn" style="padding:8px 12px">Hapus</button>
+          </div>
+          <div class="qris-preview-wrap">
+            <img id="cfgQrisPreview" class="qris-preview-img" alt="Preview QRIS">
+            <small id="cfgQrisStatus" style="font-size:.73rem;color:var(--text-400)">Belum ada gambar QRIS.</small>
+          </div>
+        </div>
+        <div class="admin-pay-grid" id="adminPayDestList"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <button type="button" class="btn-order" id="savePayDestBtn" style="width:auto;padding:10px 20px;font-size:.85rem">Simpan Rekening &amp; QRIS</button>
+        </div>
       </div>
 
       <!-- PANE: TOKO & WA -->
@@ -1691,6 +1730,36 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
 <script>
 const SETTINGS_STORAGE_KEY = 'pakjon_joki_settings_v1';
 const DEFAULT_SETTINGS = { storeName:'PAKJON JOKI', waNumber:'6281234567890', email:'admin@pakjonjoki.id', eta:'12–48 jam', pin:'1234', sheetUrl:'https://script.google.com/macros/s/AKfycbwRa4qDyXKC57dmhXAD6MaDGCOpD223pJUOPgIZMzQfzxNV-Rj_S_ltJeS_HrKDdz7jzA/exec' };
+const PAY_DEST_STORAGE_KEY = 'pakjon_joki_paydest_v1';
+const DEFAULT_PAY_DEST = {
+  qrisUrl: '',
+  accounts: {
+    'DANA': { number:'', holder:'' },
+    'OVO': { number:'', holder:'' },
+    'GoPay': { number:'', holder:'' },
+    'ShopeePay': { number:'', holder:'' },
+    'Transfer BCA': { number:'', holder:'' },
+    'Transfer BRI': { number:'', holder:'' },
+    'Transfer Mandiri': { number:'', holder:'' },
+    'Transfer BNI': { number:'', holder:'' }
+  }
+};
+function loadPayDest(){
+  try{
+    const raw = localStorage.getItem(PAY_DEST_STORAGE_KEY);
+    if(!raw) return { qrisUrl:'', accounts: JSON.parse(JSON.stringify(DEFAULT_PAY_DEST.accounts)) };
+    const p = JSON.parse(raw);
+    return {
+      qrisUrl: String((p && p.qrisUrl) || ''),
+      accounts: { ...JSON.parse(JSON.stringify(DEFAULT_PAY_DEST.accounts)), ...((p && p.accounts) || {}) }
+    };
+  }catch(e){ return { qrisUrl:'', accounts: JSON.parse(JSON.stringify(DEFAULT_PAY_DEST.accounts)) }; }
+}
+function persistPayDest(data){
+  try{ localStorage.setItem(PAY_DEST_STORAGE_KEY, JSON.stringify(data)); return true; }
+  catch(e){ return false; }
+}
+let payDest = loadPayDest();
 const ORDERS_STORAGE_KEY = 'pakjon_joki_orders_v1';
 function loadOrders(){ try{ const r = localStorage.getItem(ORDERS_STORAGE_KEY); const p = r ? JSON.parse(r) : []; return Array.isArray(p) ? p : []; }catch(e){ return []; } }
 function persistOrders(list){ try{ localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list)); return true; }catch(e){ return false; } }
@@ -2542,9 +2611,22 @@ function handleOrder(){
     ['Total Akhir', formatRupiah(total)]
   ];
 
-  document.getElementById('confirmDetails').innerHTML = `<div class="invoice-banner"><small>Kode Invoice Pesananmu</small><strong>${invoice}</strong></div>` + rows.map(
+  const payInstrHtml = buildPayInstructionHtml(state.selectedPayment, total);
+  document.getElementById('confirmDetails').innerHTML = `<div class="invoice-banner"><small>Kode Invoice Pesananmu</small><strong>${invoice}</strong></div>` + payInstrHtml + rows.map(
     ([k, v]) => `<div class="confirm-row"><span>${k}</span><span>${v}</span></div>`
   ).join('');
+  document.querySelectorAll('.pay-dest-copy').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.copyVal || '';
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(val).then(() => showToast('No. rekening/tujuan disalin!', 'success'), () => showToast('Gagal menyalin.', 'error'));
+      } else {
+        const ta = document.createElement('textarea'); ta.value = val; document.body.appendChild(ta); ta.select();
+        try{ document.execCommand('copy'); showToast('No. rekening/tujuan disalin!', 'success'); }catch(e){ showToast('Gagal menyalin.', 'error'); }
+        document.body.removeChild(ta);
+      }
+    });
+  });
 
   state.lastOrderText = [
     '*PAKJON JOKI — PESANAN BARU*',
@@ -2681,7 +2763,7 @@ function refreshBackupBox(){
   if(!box) return;
   const priceMap = {};
   VARIANTS.forEach(v => priceMap[v.id] = v.price);
-  box.value = JSON.stringify({ settings: storeSettings, prices: priceMap, promos, orders }, null, 2);
+  box.value = JSON.stringify({ settings: storeSettings, prices: priceMap, promos, orders, payDest }, null, 2);
 }
 
 function openAdminAuth(){
@@ -2700,6 +2782,7 @@ function tryAdminLogin(){
     closeModal('adminPinModal');
     renderAdminPriceList();
     renderAdminOrders();
+    renderAdminPayDest();
     mountPromoEditorInAdmin();
     document.getElementById('cfgStoreName').value = storeSettings.storeName;
     document.getElementById('cfgWaNumber').value = storeSettings.waNumber;
@@ -2803,6 +2886,13 @@ document.getElementById('importBackupBtn').addEventListener('click', () => {
     }
     if(Array.isArray(parsed.promos)){ promos = parsed.promos; persistPromos(promos); }
     if(Array.isArray(parsed.orders)){ orders = parsed.orders; persistOrders(orders); }
+    if(parsed.payDest && typeof parsed.payDest === 'object'){
+      payDest = {
+        qrisUrl: String(parsed.payDest.qrisUrl || ''),
+        accounts: { ...JSON.parse(JSON.stringify(DEFAULT_PAY_DEST.accounts)), ...(parsed.payDest.accounts || {}) }
+      };
+      persistPayDest(payDest);
+    }
     if(parsed.settings && typeof parsed.settings === 'object'){
       storeSettings = { ...DEFAULT_SETTINGS, ...parsed.settings };
       persistSettings(storeSettings);
@@ -2903,6 +2993,25 @@ async function syncFromSheet(showNotice, overrideUrl){
         }
       });
       if(Object.keys(map).length) persistPrices(map);
+    }
+    if(Array.isArray(data.payments) && data.payments.length){
+      data.payments.forEach(p => {
+        if(!p || !p.id) return;
+        const pid = String(p.id).trim();
+        if(pid.toUpperCase() === 'QRIS' && p.qrisUrl){
+          payDest.qrisUrl = String(p.qrisUrl).trim();
+        } else if(payDest.accounts[pid]){
+          payDest.accounts[pid] = {
+            number: String(p.account || p.number || '').trim(),
+            holder: String(p.holder || p.name || '').trim()
+          };
+        }
+      });
+      persistPayDest(payDest);
+    }
+    if(data.settings && data.settings.qrisUrl){
+      payDest.qrisUrl = String(data.settings.qrisUrl).trim();
+      persistPayDest(payDest);
     }
     if(Array.isArray(data.promos)){
       promos = data.promos.map(p => ({
@@ -3058,6 +3167,146 @@ document.querySelectorAll('.admin-tab').forEach(tab => {
 });
 
 applyStoreSettings();
+
+
+function escapeHtmlStr(s){
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function buildPayInstructionHtml(method, total){
+  if(method === 'QRIS'){
+    if(payDest.qrisUrl){
+      return `<div class="pay-dest-box">
+        <div class="pay-dest-title">Scan QRIS Tujuan</div>
+        <img class="pay-dest-qris" src="${escapeHtmlStr(payDest.qrisUrl)}" alt="QRIS PAKJON JOKI">
+        <div class="pay-dest-hint">Nominal: <strong>${formatRupiah(total)}</strong> · Setelah bayar, kirim bukti transfer ke WhatsApp admin.</div>
+      </div>`;
+    }
+    return `<div class="pay-dest-box">
+      <div class="pay-dest-title">Pembayaran QRIS</div>
+      <div class="pay-dest-holder">Gambar QRIS akan dikirim admin melalui WhatsApp setelah kamu klik kirim pesanan.</div>
+    </div>`;
+  }
+  const acc = payDest.accounts[method];
+  if(acc && acc.number){
+    return `<div class="pay-dest-box">
+      <div class="pay-dest-title">Tujuan Transfer — ${escapeHtmlStr(method)}</div>
+      <div class="pay-dest-row">
+        <span class="pay-dest-num">${escapeHtmlStr(acc.number)}</span>
+        <button type="button" class="pay-dest-copy" data-copy-val="${escapeHtmlStr(acc.number)}">Salin</button>
+      </div>
+      ${acc.holder ? `<div class="pay-dest-holder">a.n. <strong>${escapeHtmlStr(acc.holder)}</strong></div>` : ''}
+      <div class="pay-dest-holder" style="margin-top:4px">Nominal: <strong>${formatRupiah(total)}</strong> · Kirim bukti transfer ke WA admin.</div>
+    </div>`;
+  }
+  return `<div class="pay-dest-box">
+    <div class="pay-dest-title">Tujuan Transfer — ${escapeHtmlStr(method)}</div>
+    <div class="pay-dest-holder">Nomor rekening / e-wallet akan dikirim admin melalui WhatsApp setelah kamu klik kirim pesanan.</div>
+  </div>`;
+}
+
+function updateQrisPreview(url){
+  const img = document.getElementById('cfgQrisPreview');
+  const st = document.getElementById('cfgQrisStatus');
+  if(!img || !st) return;
+  if(url){
+    img.src = url;
+    img.style.display = 'block';
+    st.textContent = url.startsWith('data:') ? 'Gambar QRIS siap (tersimpan lokal).' : 'Menggunakan URL gambar QRIS.';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    st.textContent = 'Belum ada gambar QRIS.';
+  }
+}
+
+function renderAdminPayDest(){
+  const qrisEl = document.getElementById('cfgQrisUrl');
+  if(qrisEl){
+    qrisEl.value = payDest.qrisUrl && !payDest.qrisUrl.startsWith('data:') ? payDest.qrisUrl : (payDest.qrisUrl ? '(Gambar upload tersimpan)' : '');
+  }
+  updateQrisPreview(payDest.qrisUrl);
+  const wrap = document.getElementById('adminPayDestList');
+  if(!wrap) return;
+  const keys = Object.keys(DEFAULT_PAY_DEST.accounts);
+  wrap.innerHTML = keys.map(k => {
+    const acc = payDest.accounts[k] || { number:'', holder:'' };
+    return `<div class="admin-pay-row">
+      <strong>${escapeHtmlStr(k)}</strong>
+      <input type="text" class="input" data-pay-num="${escapeHtmlStr(k)}" placeholder="No. Rekening / No. HP" value="${escapeHtmlStr(acc.number)}">
+      <input type="text" class="input" data-pay-holder="${escapeHtmlStr(k)}" placeholder="Atas Nama" value="${escapeHtmlStr(acc.holder)}">
+    </div>`;
+  }).join('');
+}
+
+const _qrisFile = document.getElementById('cfgQrisFile');
+if(_qrisFile){
+  _qrisFile.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 480;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        payDest.qrisUrl = c.toDataURL('image/jpeg', 0.85);
+        document.getElementById('cfgQrisUrl').value = '(Gambar upload tersimpan)';
+        updateQrisPreview(payDest.qrisUrl);
+        showToast('Gambar QRIS dimuat. Klik Simpan Rekening & QRIS.', 'success');
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const _qrisClear = document.getElementById('cfgQrisClearBtn');
+if(_qrisClear){
+  _qrisClear.addEventListener('click', () => {
+    payDest.qrisUrl = '';
+    const el = document.getElementById('cfgQrisUrl');
+    if(el) el.value = '';
+    updateQrisPreview('');
+  });
+}
+
+const _qrisUrlInput = document.getElementById('cfgQrisUrl');
+if(_qrisUrlInput){
+  _qrisUrlInput.addEventListener('input', () => {
+    const v = _qrisUrlInput.value.trim();
+    if(v !== '(Gambar upload tersimpan)'){
+      payDest.qrisUrl = v;
+      updateQrisPreview(v);
+    }
+  });
+}
+
+const _savePayBtn = document.getElementById('savePayDestBtn');
+if(_savePayBtn){
+  _savePayBtn.addEventListener('click', () => {
+    const uv = document.getElementById('cfgQrisUrl').value.trim();
+    if(uv !== '(Gambar upload tersimpan)') payDest.qrisUrl = uv;
+    document.querySelectorAll('[data-pay-num]').forEach(el => {
+      const k = el.dataset.payNum;
+      const holderEl = document.querySelector(`[data-pay-holder="${k}"]`);
+      payDest.accounts[k] = {
+        number: el.value.trim(),
+        holder: holderEl ? holderEl.value.trim() : ''
+      };
+    });
+    persistPayDest(payDest);
+    refreshBackupBox();
+    showToast('Rekening & QRIS berhasil disimpan!', 'success');
+  });
+}
 
 /* INIT */
 document.getElementById('year').textContent = new Date().getFullYear();
