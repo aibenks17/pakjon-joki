@@ -956,6 +956,15 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
 .qris-preview-wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
 .qris-preview-img{width:76px;height:76px;object-fit:contain;background:#fff;border-radius:8px;padding:4px;border:1px solid var(--border);display:none}
 
+
+.star-picker{display:flex;gap:6px;margin-top:4px}
+.star-pick{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:1.2rem;line-height:1;color:var(--text-400);cursor:pointer;transition:.15s}
+.star-pick.on{color:var(--gold-500,#f5c542);border-color:rgba(245,197,66,.5);background:rgba(245,197,66,.12)}
+.btn-testi-cta{margin-top:8px;padding:6px 12px;border-radius:8px;border:1px solid rgba(245,197,66,.45);background:rgba(245,197,66,.14);color:#fde68a;font-size:.75rem;font-weight:700;cursor:pointer}
+.btn-testi-cta:hover{background:rgba(245,197,66,.26)}
+.testi-note-verified{font-size:.78rem;color:var(--text-400);margin:-6px 0 14px}
+.status-badge.approved{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35)}
+
 </style>
 </head>
 <body>
@@ -1370,7 +1379,8 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
   <!-- ULASAN -->
   <section class="info-section" id="ulasan">
     <h2 class="section-title-sm">Ulasan Pelanggan <span class="pill">4.9 / 5.0</span></h2>
-    <div class="testi-grid">
+    <p class="testi-note-verified">Hanya pesanan berstatus <strong>Selesai</strong> yang dapat memberikan testimoni (melalui menu <strong>Cek Transaksi</strong>).</p>
+    <div class="testi-grid" id="testiGrid">
       <article class="testi-card">
         <div class="testi-stars">★★★★★</div>
         <p>"Proses cepat, rank langsung naik sesuai target. Adminnya ramah dan responsif. Recommended!"</p>
@@ -1604,6 +1614,7 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
     <div class="admin-tabs" id="adminTabs">
       <button type="button" class="admin-tab active" data-atab="harga">Harga &amp; Paket</button>
       <button type="button" class="admin-tab" data-atab="pesanan">Pesanan</button>
+      <button type="button" class="admin-tab" data-atab="testimoni">Testimoni</button>
       <button type="button" class="admin-tab" data-atab="promo">Kode Promo</button>
       <button type="button" class="admin-tab" data-atab="rekening">Rekening &amp; QRIS</button>
       <button type="button" class="admin-tab" data-atab="toko">Toko &amp; WA</button>
@@ -1631,6 +1642,15 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
       <!-- PANE: KODE PROMO -->
       <div class="admin-pane" id="apane-promo">
         <div id="adminPromoSlot"></div>
+      </div>
+
+      <!-- PANE: TESTIMONI -->
+      <div class="admin-pane" id="apane-testimoni">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+          <small style="font-size:.76rem;color:var(--text-400)" id="adminTestiCount">Moderasi testimoni pelanggan (ACC sebelum tampil di web)</small>
+          <button type="button" class="btn-secondary" id="refreshTestiSheetBtn" style="padding:7px 12px;font-size:.76rem">Refresh dari Google Sheet</button>
+        </div>
+        <div class="admin-price-list" id="adminTestiList"></div>
       </div>
 
       <!-- PANE: REKENING & QRIS -->
@@ -1727,6 +1747,45 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
     </div>
     <div class="modal-foot">
       <button type="button" class="btn-secondary" data-close="cekTrxModal">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: BERI TESTIMONI (Verified Selesai Only) -->
+<div class="modal-backdrop" id="testiModal" role="dialog" aria-modal="true" aria-labelledby="testiModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="testiModalTitle">Beri Testimoni</h3>
+      <button type="button" class="modal-close" data-close="testiModal" aria-label="Tutup">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="invoice-banner" style="margin-bottom:12px">
+        <small id="testiServiceLabel">Pesanan Terverifikasi</small>
+        <strong id="testiInvoiceLabel">PJ-</strong>
+      </div>
+      <div class="field" style="margin-bottom:10px">
+        <label for="testiNameInput">Nama / Panggilan <span class="req">*</span></label>
+        <input type="text" id="testiNameInput" class="input" maxlength="40" placeholder="Contoh: Raka">
+      </div>
+      <div class="field" style="margin-bottom:10px">
+        <label>Rating</label>
+        <div class="star-picker" id="testiStarPicker">
+          <button type="button" class="star-pick on" data-star="1">★</button>
+          <button type="button" class="star-pick on" data-star="2">★</button>
+          <button type="button" class="star-pick on" data-star="3">★</button>
+          <button type="button" class="star-pick on" data-star="4">★</button>
+          <button type="button" class="star-pick on" data-star="5">★</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="testiMsgInput">Ulasan Singkat <span class="req">*</span></label>
+        <textarea id="testiMsgInput" class="textarea" rows="3" maxlength="280" placeholder="Ceritakan pengalaman joki kamu..."></textarea>
+      </div>
+      <small id="testiFormErr" style="display:none;color:#f87171;font-size:.75rem;margin-top:6px"></small>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-secondary" data-close="testiModal">Batal</button>
+      <button type="button" class="btn-order" id="submitTestiBtn" style="width:auto;padding:10px 18px;font-size:.84rem">Kirim Testimoni</button>
     </div>
   </div>
 </div>
@@ -2136,6 +2195,7 @@ function renderVariants(){
       renderPayments();
       updateSummary();
       updateProgress();
+renderPublicTestimonials();
     });
   });
 }
@@ -2604,7 +2664,8 @@ function handleOrder(){
     payment: state.selectedPayment,
     total,
     promo: state.appliedPromo ? state.appliedPromo.code : '',
-    status: 'Pending'
+    status: 'Pending',
+    worker: ''
   };
   orders.unshift(orderRecord);
   persistOrders(orders);
@@ -2783,7 +2844,7 @@ function refreshBackupBox(){
   if(!box) return;
   const priceMap = {};
   VARIANTS.forEach(v => priceMap[v.id] = v.price);
-  box.value = JSON.stringify({ settings: storeSettings, prices: priceMap, promos, orders, payDest }, null, 2);
+  box.value = JSON.stringify({ settings: storeSettings, prices: priceMap, promos, orders, payDest, testimonials }, null, 2);
 }
 
 function openAdminAuth(){
@@ -2801,8 +2862,23 @@ function tryAdminLogin(){
   if(pin === (storeSettings.pin || '1234')){
     closeModal('adminPinModal');
     renderAdminPriceList();
+    if(Array.isArray(data.testimonials)){
+      testimonials = data.testimonials.filter(t => t && t.invoice).map(t => ({
+        invoice: String(t.invoice).trim(),
+        name: String(t.name || 'Pelanggan'),
+        service: String(t.service || ''),
+        rating: Number(t.rating) || 5,
+        message: String(t.message || ''),
+        status: String(t.status || 'Pending'),
+        createdAt: String(t.createdAt || '')
+      }));
+      persistTestimonials(testimonials);
+      renderPublicTestimonials();
+      renderAdminTestimonials();
+    }
     renderAdminOrders();
     renderAdminPayDest();
+    renderAdminTestimonials();
     mountPromoEditorInAdmin();
     document.getElementById('cfgStoreName').value = storeSettings.storeName;
     document.getElementById('cfgWaNumber').value = storeSettings.waNumber;
@@ -3102,7 +3178,8 @@ async function syncFromSheet(showNotice, overrideUrl){
           payment: String(o.payment || ''),
           total: o.total,
           promo: String(o.promo || ''),
-          status: String(o.status || 'Pending')
+          status: String(o.status || 'Pending'),
+          worker: String(o.worker || '')
         });
       });
       orders.forEach(o => {
@@ -3153,7 +3230,11 @@ function renderTrxCardsHtml(matches){
       <div class="trx-card-meta">
         <div><strong>${o.service}</strong> (${o.qty})${o.rankRoute ? ' · ' + o.rankRoute : ''}</div>
         <div>Akun: ${o.userId} · Bayar: ${o.payment} · <strong>${typeof o.total === 'number' || /^\d+$/.test(String(o.total || '').trim()) ? formatRupiah(Number(o.total) || 0) : escapeHtmlStr(o.total || 'Rp 0')}</strong></div>
+        ${o.worker ? `<div>Dikerjakan oleh: <strong>${escapeHtmlStr(o.worker)}</strong></div>` : ''}
         <div style="color:var(--text-400);font-size:.72rem;margin-top:2px">${o.createdAt}</div>
+        ${cls === 'selesai' ? (testimonials.some(t => String(t.invoice).toUpperCase() === String(o.invoice).toUpperCase())
+          ? '<div style="margin-top:6px;font-size:.73rem;color:#4ade80">✓ Testimoni sudah dikirim</div>'
+          : `<button type="button" class="btn-testi-cta" data-give-testi="${escapeHtmlStr(o.invoice)}">★ Beri Testimoni</button>`) : ''}
       </div>
     </div>`;
   }).join('');
@@ -3168,6 +3249,7 @@ async function renderCekTrxResults(query){
     : orders.slice(0, 5);
   if(matches.length){
     box.innerHTML = renderTrxCardsHtml(matches);
+    box.querySelectorAll('[data-give-testi]').forEach(b => b.addEventListener('click', () => openTestiModalForInvoice(b.dataset.giveTesti)));
   } else if(q && getSheetUrl()){
     box.innerHTML = '<div class="summary-empty" style="margin:0">Mencari di Google Sheets…</div>';
   } else {
@@ -3187,6 +3269,7 @@ async function renderCekTrxResults(query){
           if(inv && !seen.has(inv)){ matches.push(o); seen.add(inv); }
         });
         box.innerHTML = renderTrxCardsHtml(matches);
+    box.querySelectorAll('[data-give-testi]').forEach(b => b.addEventListener('click', () => openTestiModalForInvoice(b.dataset.giveTesti)));
       } else if(!matches.length){
         box.innerHTML = '<div class="summary-empty" style="margin:0">Transaksi tidak ditemukan. Pastikan nomor invoice atau nomor WhatsApp benar.</div>';
       }
@@ -3226,7 +3309,8 @@ function renderAdminOrders(){
         ${escapeHtmlStr(o.userId)} · ${escapeHtmlStr(o.wa)} · ${typeof o.total === 'number' || /^\d+$/.test(String(o.total || '').trim()) ? formatRupiah(Number(o.total) || 0) : escapeHtmlStr(o.total || 'Rp 0')}<br>
         <span style="font-size:.7rem;color:var(--text-400)">${o.createdAt}</span>
       </div>
-      <div class="admin-order-actions">
+      <div class="admin-order-actions" style="flex-wrap:wrap">
+        <input type="text" class="input" style="padding:6px 9px;font-size:.75rem;width:120px" placeholder="Nama worker" value="${escapeHtmlStr(o.worker || '')}" data-order-worker="${idx}">
         <select class="select" style="padding:6px 28px 6px 9px;font-size:.76rem;width:auto" data-order-status="${idx}">
           ${['Pending','Proses','Selesai','Batal'].map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
         </select>
@@ -3240,9 +3324,22 @@ function renderAdminOrders(){
       const idx = parseInt(sel.dataset.orderStatus, 10);
       orders[idx].status = sel.value;
       persistOrders(orders);
-      const _stSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: sel.value });
+      const _stSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: sel.value, worker: orders[idx].worker || '' });
       showToast(_stSynced ? `Status diubah ke ${sel.value} & disinkron ke Sheet.` : `Status pesanan diubah ke ${sel.value}.`, 'success');
     });
+  });
+  wrap.querySelectorAll('[data-order-worker]').forEach(inp => {
+    const saveWorker = () => {
+      const idx = parseInt(inp.dataset.orderWorker, 10);
+      const val = inp.value.trim();
+      if((orders[idx].worker || '') === val) return;
+      orders[idx].worker = val;
+      persistOrders(orders);
+      const _wkSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: orders[idx].status || 'Pending', worker: val });
+      showToast(_wkSynced ? `Worker "${val || '-'}" disimpan & disinkron ke Sheet.` : `Worker diperbarui.`, 'success');
+    };
+    inp.addEventListener('change', saveWorker);
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } });
   });
   wrap.querySelectorAll('[data-del-order]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -3410,6 +3507,165 @@ if(_savePayBtn){
     showToast(_tooBigQris ? 'Rekening tersimpan ke Sheet (QRIS upload terlalu besar, pakai link imgbb untuk sinkron global).' : (_paySynced ? 'Rekening & QRIS disimpan & disinkron ke Google Sheet!' : 'Rekening & QRIS berhasil disimpan!'), 'success');
   });
 }
+
+
+const TESTI_STORAGE_KEY = 'pakjon_joki_testi_v1';
+const DEFAULT_TESTIMONIALS = [
+  { invoice:'SEED-1', name:'Rizky', service:'Mythic → Mythical Glory', rating:5, message:'Proses cepat, rank langsung naik sesuai target. Adminnya ramah dan responsif. Recommended!', status:'Approved', createdAt:'' },
+  { invoice:'SEED-2', name:'Dewi', service:'Legend → Mythic', rating:5, message:'Awalnya ragu, tapi ternyata aman. Akun tidak kena masalah, progres dilaporkan tiap hari.', status:'Approved', createdAt:'' },
+  { invoice:'SEED-3', name:'Andre', service:'Epic → Legend', rating:5, message:'Harga bersahabat, hasil memuaskan. Sudah 3 kali order dan selalu tepat waktu.', status:'Approved', createdAt:'' }
+];
+function loadTestimonials(){
+  try{
+    const raw = localStorage.getItem(TESTI_STORAGE_KEY);
+    const p = raw ? JSON.parse(raw) : [];
+    return Array.isArray(p) ? p : [];
+  }catch(e){ return []; }
+}
+function persistTestimonials(list){
+  try{ localStorage.setItem(TESTI_STORAGE_KEY, JSON.stringify(list)); return true; }
+  catch(e){ return false; }
+}
+let testimonials = loadTestimonials();
+let activeTestiOrder = null;
+let activeTestiRating = 5;
+
+function renderPublicTestimonials(){
+  const grid = document.getElementById('testiGrid');
+  if(!grid) return;
+  const approved = testimonials.filter(t => String(t.status || '').toLowerCase() === 'approved');
+  const display = approved.length ? [...approved, ...DEFAULT_TESTIMONIALS.slice(0, Math.max(0, 3 - approved.length))] : DEFAULT_TESTIMONIALS;
+  grid.innerHTML = display.map(t => {
+    const stars = '★'.repeat(Math.max(1, Math.min(5, Number(t.rating) || 5)));
+    const nm = String(t.name || 'Pelanggan').trim();
+    const initial = nm ? nm.charAt(0).toUpperCase() : 'P';
+    return `<article class="testi-card">
+      <div class="testi-stars">${stars}</div>
+      <p>"${escapeHtmlStr(t.message)}"</p>
+      <div class="testi-user"><div class="testi-avatar">${escapeHtmlStr(initial)}</div><div><div class="name">${escapeHtmlStr(nm)}</div><div class="role">${escapeHtmlStr(t.service || 'Pelanggan PAKJON JOKI')}</div></div></div>
+    </article>`;
+  }).join('');
+}
+
+function openTestiModalForInvoice(inv){
+  const o = orders.find(x => String(x.invoice).toUpperCase() === String(inv).toUpperCase());
+  if(!o) return;
+  if(String(o.status || '').toLowerCase() !== 'selesai'){
+    showToast('Hanya pesanan berstatus Selesai yang bisa memberi testimoni.', 'error');
+    return;
+  }
+  if(testimonials.some(t => String(t.invoice).toUpperCase() === String(inv).toUpperCase())){
+    showToast('Pesanan ini sudah pernah mengirim testimoni.', 'error');
+    return;
+  }
+  activeTestiOrder = o;
+  activeTestiRating = 5;
+  document.getElementById('testiInvoiceLabel').textContent = o.invoice;
+  document.getElementById('testiServiceLabel').textContent = o.rankRoute ? `${o.service} (${o.rankRoute})` : o.service;
+  document.getElementById('testiNameInput').value = '';
+  document.getElementById('testiMsgInput').value = '';
+  document.getElementById('testiFormErr').style.display = 'none';
+  document.querySelectorAll('#testiStarPicker .star-pick').forEach(b => b.classList.add('on'));
+  closeModal('cekTrxModal');
+  openModal('testiModal');
+}
+
+document.querySelectorAll('#testiStarPicker .star-pick').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeTestiRating = parseInt(btn.dataset.star, 10) || 5;
+    document.querySelectorAll('#testiStarPicker .star-pick').forEach(b => {
+      b.classList.toggle('on', parseInt(b.dataset.star, 10) <= activeTestiRating);
+    });
+  });
+});
+
+document.getElementById('submitTestiBtn').addEventListener('click', () => {
+  const errEl = document.getElementById('testiFormErr');
+  const name = document.getElementById('testiNameInput').value.trim();
+  const msg = document.getElementById('testiMsgInput').value.trim();
+  if(!activeTestiOrder){ errEl.textContent = 'Pesanan tidak ditemukan.'; errEl.style.display = 'block'; return; }
+  if(name.length < 2){ errEl.textContent = 'Isi nama/panggilan minimal 2 huruf.'; errEl.style.display = 'block'; return; }
+  if(msg.length < 5){ errEl.textContent = 'Tulis ulasan minimal 5 karakter.'; errEl.style.display = 'block'; return; }
+  errEl.style.display = 'none';
+
+  const record = {
+    invoice: activeTestiOrder.invoice,
+    name,
+    service: activeTestiOrder.rankRoute ? `${activeTestiOrder.service} (${activeTestiOrder.rankRoute})` : activeTestiOrder.service,
+    rating: activeTestiRating,
+    message: msg,
+    status: 'Pending',
+    createdAt: new Date().toLocaleString('id-ID')
+  };
+  testimonials.unshift(record);
+  persistTestimonials(testimonials);
+  const synced = postToSheet({ action: 'createTestimonial', testimonial: record });
+  closeModal('testiModal');
+  showToast(synced ? 'Terima kasih! Testimoni dikirim & menunggu ACC admin.' : 'Testimoni disimpan (menunggu ACC admin).', 'success');
+});
+
+function renderAdminTestimonials(){
+  const wrap = document.getElementById('adminTestiList');
+  const cnt = document.getElementById('adminTestiCount');
+  if(!wrap) return;
+  if(cnt) cnt.textContent = `Total: ${testimonials.length} testimoni (${testimonials.filter(t => String(t.status).toLowerCase() === 'approved').length} tampil)`;
+  if(!testimonials.length){
+    wrap.innerHTML = '<div class="summary-empty" style="margin:0">Belum ada testimoni masuk dari pesanan Selesai.</div>';
+    return;
+  }
+  wrap.innerHTML = testimonials.map((t, idx) => {
+    const isApp = String(t.status || '').toLowerCase() === 'approved';
+    const stars = '★'.repeat(Math.max(1, Math.min(5, Number(t.rating) || 5)));
+    return `<div class="admin-order-row">
+      <div class="admin-order-info">
+        <strong>${escapeHtmlStr(t.name)}</strong> <span style="color:var(--gold-500,#f5c542)">${stars}</span> · <span class="status-badge ${isApp ? 'approved' : 'pending'}">${isApp ? 'Tampil' : 'Pending'}</span><br>
+        <span style="color:var(--text-200)">"${escapeHtmlStr(t.message)}"</span><br>
+        <span style="font-size:.7rem;color:var(--text-400)">${escapeHtmlStr(t.invoice)} · ${escapeHtmlStr(t.service)}</span>
+      </div>
+      <div class="admin-order-actions">
+        <button type="button" class="btn-secondary" style="padding:6px 10px;font-size:.75rem" data-toggle-testi="${idx}">${isApp ? 'Sembunyikan' : 'Tampilkan'}</button>
+        <button type="button" class="promo-remove-btn" data-del-testi="${idx}">Hapus</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  wrap.querySelectorAll('[data-toggle-testi]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.toggleTesti, 10);
+      const next = String(testimonials[idx].status || '').toLowerCase() === 'approved' ? 'Pending' : 'Approved';
+      testimonials[idx].status = next;
+      persistTestimonials(testimonials);
+      postToSheet({ action: 'updateTestimonialStatus', invoice: testimonials[idx].invoice, status: next });
+      renderAdminTestimonials();
+      renderPublicTestimonials();
+      showToast(next === 'Approved' ? 'Testimoni ditampilkan di web!' : 'Testimoni disembunyikan.', 'success');
+    });
+  });
+
+  wrap.querySelectorAll('[data-del-testi]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.delTesti, 10);
+      const inv = testimonials[idx].invoice;
+      testimonials.splice(idx, 1);
+      persistTestimonials(testimonials);
+      postToSheet({ action: 'deleteTestimonial', invoice: inv });
+      renderAdminTestimonials();
+      renderPublicTestimonials();
+      showToast('Testimoni dihapus.', 'success');
+    });
+  });
+}
+
+document.querySelectorAll('.admin-tab').forEach(tab => {
+  if(tab.dataset.atab === 'testimoni'){
+    tab.addEventListener('click', () => {
+      renderAdminTestimonials();
+      if(getSheetUrl()) syncFromSheet(false);
+    });
+  }
+});
+const _refTestiBtn = document.getElementById('refreshTestiSheetBtn');
+if(_refTestiBtn) _refTestiBtn.addEventListener('click', () => syncFromSheet(true));
 
 /* INIT */
 document.getElementById('year').textContent = new Date().getFullYear();
