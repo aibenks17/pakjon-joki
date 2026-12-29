@@ -594,6 +594,32 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
   background:rgba(37,211,102,.12);border:1px solid rgba(37,211,102,.3);
   color:var(--text-100);font-size:.72rem;
 }
+.worker-rekap-box{
+  background:var(--bg-900);border:1px solid var(--border);border-radius:11px;
+  padding:9px 12px;margin-bottom:10px;font-size:.76rem;color:var(--text-300);
+}
+.worker-rekap-box summary{cursor:pointer;font-weight:700;color:var(--gold-400);user-select:none}
+.rekap-kpis{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:9px 0;
+}
+@media(max-width:480px){.rekap-kpis{grid-template-columns:1fr}}
+.rekap-kpi{
+  background:var(--bg-800,#171a26);border:1px solid var(--border);border-radius:9px;padding:7px 9px;
+}
+.rekap-kpi small{display:block;font-size:.66rem;color:var(--text-400);margin-bottom:2px}
+.rekap-kpi strong{font-size:.82rem;color:var(--text-100);font-family:var(--font-display)}
+.rekap-kpi.worker strong{color:#4ADE80}
+.rekap-kpi.admin strong{color:var(--gold-400)}
+.rekap-table-wrap{overflow-x:auto;margin-top:6px}
+.rekap-table{width:100%;border-collapse:collapse;font-size:.72rem;min-width:430px}
+.rekap-table th,.rekap-table td{
+  padding:6px 7px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;
+}
+.rekap-table th{color:var(--text-400);font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.03em}
+.rekap-table td.num,.rekap-table th.num{text-align:right}
+.order-filter-bar{
+  display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;align-items:center;
+}
 .worker-chip button{
   background:none;border:none;color:#FF9EB0;cursor:pointer;font-weight:800;font-size:.82rem;line-height:1;padding:0;
 }
@@ -1663,6 +1689,10 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
           <small style="font-size:.76rem;color:var(--text-400)" id="adminOrderCount">Menampilkan semua pesanan</small>
           <button type="button" class="btn-secondary" id="refreshOrdersSheetBtn" style="padding:7px 12px;font-size:.76rem">Refresh dari Google Sheet</button>
         </div>
+        <details class="worker-rekap-box" id="workerRekapBox" open>
+          <summary>Rekap Gaji per Worker (Order Selesai — 90% / 10%)</summary>
+          <div id="workerRekapContent"></div>
+        </details>
         <details class="worker-dir-box" id="workerDirBox">
           <summary>Daftar No. WA Worker (<span id="workerDirCount">0</span> tersimpan)</summary>
           <div style="font-size:.71rem;color:var(--text-400);margin-top:4px">Simpan nomor WA worker di sini supaya tombol <b>Kirim WA</b> langsung mengarah ke chat worker-nya.</div>
@@ -1674,6 +1704,16 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
           <div class="worker-dir-chips" id="workerDirChips"></div>
           <datalist id="workerNamesList"></datalist>
         </details>
+        <div class="order-filter-bar">
+          <input type="text" class="input" id="adminOrderSearch" placeholder="Cari invoice, worker, ID, WA…" style="padding:7px 10px;font-size:.75rem;flex:1;min-width:160px">
+          <select class="select" id="adminOrderFilterStatus" style="padding:7px 28px 7px 10px;font-size:.75rem;width:auto">
+            <option value="ALL">Semua Status</option>
+            <option value="Pending">Pending</option>
+            <option value="Proses">Proses</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Batal">Batal</option>
+          </select>
+        </div>
         <div class="admin-price-list" id="adminOrderList"></div>
       </div>
 
@@ -1911,6 +1951,8 @@ function renderWorkerDirectory(){
   chips.querySelectorAll('[data-del-worker]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.delWorker, 10);
+      const target = workerDirectory[idx];
+      if(!target || !confirm(`Hapus worker "${target.name}" dari daftar WA?`)) return;
       workerDirectory.splice(idx, 1);
       persistWorkers(workerDirectory);
       const _wdDel = pushWorkersToSheet();
@@ -3445,18 +3487,151 @@ if(_octf) _octf.addEventListener('click', e => { e.preventDefault(); openCekTrx(
 document.getElementById('cekTrxSearchBtn').addEventListener('click', () => renderCekTrxResults(document.getElementById('cekTrxInput').value));
 document.getElementById('cekTrxInput').addEventListener('keydown', e => { if(e.key === 'Enter') renderCekTrxResults(e.target.value); });
 
+function parseOrderTotal(val){
+  if(typeof val === 'number' && isFinite(val)) return val;
+  const s = String(val || '').trim();
+  if(!s) return 0;
+  const digits = s.replace(/[^\d]/g, '');
+  return digits ? Number(digits) : 0;
+}
+
+function renderWorkerRekap(){
+  const box = document.getElementById('workerRekapContent');
+  if(!box) return;
+  const selesai = orders.filter(o => String(o.status || '').toLowerCase() === 'selesai');
+  let totalOmzet = 0;
+  const byWorker = new Map();
+  selesai.forEach(o => {
+    const amt = parseOrderTotal(o.total);
+    totalOmzet += amt;
+    const rawName = String(o.worker || '').trim();
+    const label = rawName || '(Belum diisi)';
+    const key = label.toLowerCase();
+    const cur = byWorker.get(key) || { name: label, count: 0, omzet: 0, isUnassigned: !rawName };
+    cur.count += 1;
+    cur.omzet += amt;
+    byWorker.set(key, cur);
+  });
+  const totalWorker = Math.round(totalOmzet * 0.9);
+  const totalAdmin = totalOmzet - totalWorker;
+  const rows = Array.from(byWorker.values()).sort((a, b) => {
+    if(a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+    return b.omzet - a.omzet;
+  });
+
+  const kpiHtml = `
+    <div class="rekap-kpis">
+      <div class="rekap-kpi"><small>Total Omzet Selesai (${selesai.length} order)</small><strong>${formatRupiah(totalOmzet)}</strong></div>
+      <div class="rekap-kpi worker"><small>Total Hak Worker (90%)</small><strong>${formatRupiah(totalWorker)}</strong></div>
+      <div class="rekap-kpi admin"><small>Total Fee Admin (10%)</small><strong>${formatRupiah(totalAdmin)}</strong></div>
+    </div>
+  `;
+
+  if(!rows.length){
+    box.innerHTML = kpiHtml + '<div style="font-size:.72rem;color:var(--text-400);padding:4px 0">Belum ada order berstatus <b>Selesai</b>.</div>';
+    return;
+  }
+
+  box.innerHTML = kpiHtml + `
+    <div class="rekap-table-wrap">
+      <table class="rekap-table">
+        <thead>
+          <tr>
+            <th>Worker</th>
+            <th class="num">Order</th>
+            <th class="num">Omzet</th>
+            <th class="num">Hak 90%</th>
+            <th class="num">Admin 10%</th>
+            <th class="num">WA</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r, i) => {
+            const hak = Math.round(r.omzet * 0.9);
+            const fee = r.omzet - hak;
+            return `
+              <tr>
+                <td>${escapeHtmlStr(r.name)}</td>
+                <td class="num">${r.count}</td>
+                <td class="num">${formatRupiah(r.omzet)}</td>
+                <td class="num" style="color:#4ADE80;font-weight:700">${formatRupiah(hak)}</td>
+                <td class="num" style="color:var(--gold-400)">${formatRupiah(fee)}</td>
+                <td class="num">
+                  ${r.isUnassigned ? '<span style="color:var(--text-400)">-</span>' : `<button type="button" class="worker-wa-btn" style="padding:3px 7px;font-size:.68rem" data-rekap-wa="${i}">Kirim</button>`}
+                </td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  box.querySelectorAll('[data-rekap-wa]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const r = rows[parseInt(btn.dataset.rekapWa, 10)];
+      if(!r) return;
+      const hak = Math.round(r.omzet * 0.9);
+      const fee = r.omzet - hak;
+      const found = findWorkerByName(r.name);
+      const msg = [
+        `*REKAP GAJI WORKER — ${storeSettings.storeName || 'PAKJON JOKI'}*`,
+        `Worker: ${r.name}`,
+        `Order Selesai: ${r.count} order`,
+        `Total Omzet: ${formatRupiah(r.omzet)}`,
+        `Hak Worker (90%): ${formatRupiah(hak)}`,
+        `Fee Admin (10%): ${formatRupiah(fee)}`,
+        '',
+        'Terima kasih kerja kerasnya 🙏'
+      ].join('\n');
+      const url = found
+        ? `https://wa.me/${found.wa}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank', 'noopener');
+      showToast(found ? `Membuka rekap WA ke ${found.name}.` : 'No. WA worker belum tersimpan — pilih kontak manual di WA.', 'success');
+    });
+  });
+}
+
+function bindOrderFilterBar(){
+  const qInp = document.getElementById('adminOrderSearch');
+  const stSel = document.getElementById('adminOrderFilterStatus');
+  if(qInp && !qInp.dataset.bound){
+    qInp.dataset.bound = '1';
+    qInp.addEventListener('input', () => renderAdminOrders());
+  }
+  if(stSel && !stSel.dataset.bound){
+    stSel.dataset.bound = '1';
+    stSel.addEventListener('change', () => renderAdminOrders());
+  }
+}
+
 function renderAdminOrders(){
   bindWorkerDirForm();
+  bindOrderFilterBar();
   renderWorkerDirectory();
+  renderWorkerRekap();
   const wrap = document.getElementById('adminOrderList');
   const cnt = document.getElementById('adminOrderCount');
   if(!wrap) return;
-  if(cnt) cnt.textContent = `Total: ${orders.length} pesanan`;
-  if(!orders.length){
-    wrap.innerHTML = '<div class="summary-empty" style="margin:0">Belum ada pesanan. Klik Refresh dari Google Sheet untuk menarik data terbaru.</div>';
+  const q = String((document.getElementById('adminOrderSearch') || {}).value || '').trim().toLowerCase();
+  const stFilter = String((document.getElementById('adminOrderFilterStatus') || {}).value || 'ALL');
+  const filtered = orders
+    .map((o, idx) => ({ o, idx }))
+    .filter(({ o }) => {
+      if(stFilter !== 'ALL' && String(o.status || 'Pending') !== stFilter) return false;
+      if(!q) return true;
+      const hay = [o.invoice, o.service, o.worker, o.userId, o.wa, o.rankRoute, o.status].map(v => String(v || '').toLowerCase()).join(' ');
+      return hay.includes(q);
+    });
+  if(cnt) cnt.textContent = filtered.length === orders.length
+    ? `Total: ${orders.length} pesanan`
+    : `Menampilkan ${filtered.length} dari ${orders.length} pesanan`;
+  if(!filtered.length){
+    wrap.innerHTML = `<div class="summary-empty" style="margin:0">${orders.length ? 'Tidak ada pesanan yang cocok dengan filter.' : 'Belum ada pesanan. Klik Refresh dari Google Sheet untuk menarik data terbaru.'}</div>`;
     return;
   }
-  wrap.innerHTML = orders.map((o, idx) => `
+  wrap.innerHTML = filtered.map(({ o, idx }) => `
     <div class="admin-order-row">
       <div class="admin-order-info">
         <strong>${o.invoice}</strong> · ${o.service} (${o.qty})<br>
@@ -3486,6 +3661,7 @@ function renderAdminOrders(){
     orders[idx].worker = val;
     persistOrders(orders);
     const _wkSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: orders[idx].status || 'Pending', worker: val });
+    renderWorkerRekap();
     showToast(_wkSynced ? `Worker "${val || '-'}" disimpan & disinkron ke Sheet.` : `Worker "${val || '-'}" disimpan lokal.`, 'success');
     if(btn){
       btn.textContent = 'Tersimpan ✓';
@@ -3502,6 +3678,7 @@ function renderAdminOrders(){
       orders[idx].status = sel.value;
       persistOrders(orders);
       const _stSynced = postToSheet({ action: 'updateOrderStatus', invoice: orders[idx].invoice, status: sel.value, worker: orders[idx].worker || '' });
+      renderWorkerRekap();
       showToast(_stSynced ? `Status diubah ke ${sel.value} & disinkron ke Sheet.` : `Status pesanan diubah ke ${sel.value}.`, 'success');
     });
   });
@@ -3541,10 +3718,14 @@ function renderAdminOrders(){
   });
   wrap.querySelectorAll('[data-del-order]').forEach(btn => {
     btn.addEventListener('click', () => {
-      orders.splice(parseInt(btn.dataset.delOrder, 10), 1);
+      const idx = parseInt(btn.dataset.delOrder, 10);
+      const target = orders[idx];
+      if(!target || !confirm(`Hapus pesanan ${target.invoice} dari web & Google Sheets?`)) return;
+      orders.splice(idx, 1);
       persistOrders(orders);
+      const _delSynced = postToSheet({ action: 'deleteOrder', invoice: target.invoice });
       renderAdminOrders();
-      showToast('Pesanan dihapus.', 'success');
+      showToast(_delSynced ? `Pesanan ${target.invoice} dihapus & disinkron ke Sheet.` : `Pesanan ${target.invoice} dihapus lokal.`, 'success');
     });
   });
 }
