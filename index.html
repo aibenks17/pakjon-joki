@@ -576,6 +576,27 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
 }
 .worker-save-btn:hover{background:rgba(34,197,94,.28)}
 .worker-save-btn:disabled{opacity:.65;cursor:default}
+.worker-wa-btn{
+  background:rgba(37,211,102,.16);border:1px solid rgba(37,211,102,.45);
+  color:#4ADE80;border-radius:7px;padding:6px 10px;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:4px;
+}
+.worker-wa-btn:hover{background:rgba(37,211,102,.28)}
+.worker-dir-box{
+  background:var(--bg-900);border:1px solid var(--border);border-radius:11px;
+  padding:9px 12px;margin-bottom:10px;font-size:.76rem;color:var(--text-300);
+}
+.worker-dir-box summary{cursor:pointer;font-weight:700;color:var(--text-100);user-select:none}
+.worker-dir-form{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;align-items:center}
+.worker-dir-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.worker-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
+  background:rgba(37,211,102,.12);border:1px solid rgba(37,211,102,.3);
+  color:var(--text-100);font-size:.72rem;
+}
+.worker-chip button{
+  background:none;border:none;color:#FF9EB0;cursor:pointer;font-weight:800;font-size:.82rem;line-height:1;padding:0;
+}
 .promo-list-wrap{display:flex;flex-direction:column;gap:9px;margin-bottom:16px}
 .promo-item-row{
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
@@ -1642,6 +1663,17 @@ h1,h2,h3,h4,h5{font-family:var(--font-display);color:var(--text-100);letter-spac
           <small style="font-size:.76rem;color:var(--text-400)" id="adminOrderCount">Menampilkan semua pesanan</small>
           <button type="button" class="btn-secondary" id="refreshOrdersSheetBtn" style="padding:7px 12px;font-size:.76rem">Refresh dari Google Sheet</button>
         </div>
+        <details class="worker-dir-box" id="workerDirBox">
+          <summary>Daftar No. WA Worker (<span id="workerDirCount">0</span> tersimpan)</summary>
+          <div style="font-size:.71rem;color:var(--text-400);margin-top:4px">Simpan nomor WA worker di sini supaya tombol <b>Kirim WA</b> langsung mengarah ke chat worker-nya.</div>
+          <div class="worker-dir-form">
+            <input type="text" class="input" id="workerDirName" placeholder="Nama worker (mis. Budi)" style="padding:6px 9px;font-size:.75rem;flex:1;min-width:120px">
+            <input type="tel" class="input" id="workerDirWa" placeholder="No. WA (0812...)" style="padding:6px 9px;font-size:.75rem;flex:1;min-width:130px">
+            <button type="button" class="worker-save-btn" id="workerDirAddBtn">+ Simpan</button>
+          </div>
+          <div class="worker-dir-chips" id="workerDirChips"></div>
+          <datalist id="workerNamesList"></datalist>
+        </details>
         <div class="admin-price-list" id="adminOrderList"></div>
       </div>
 
@@ -1835,6 +1867,103 @@ const ORDERS_STORAGE_KEY = 'pakjon_joki_orders_v1';
 function loadOrders(){ try{ const r = localStorage.getItem(ORDERS_STORAGE_KEY); const p = r ? JSON.parse(r) : []; return Array.isArray(p) ? p : []; }catch(e){ return []; } }
 function persistOrders(list){ try{ localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list)); return true; }catch(e){ return false; } }
 let orders = loadOrders();
+const WORKERS_STORAGE_KEY = 'pakjon_joki_workers_v1';
+function normalizeWorkerWa(raw){
+  const d = String(raw || '').replace(/\D/g, '');
+  if(!d) return '';
+  if(d.startsWith('0')) return '62' + d.slice(1);
+  if(d.startsWith('8')) return '62' + d;
+  return d;
+}
+function loadWorkers(){
+  try{
+    const r = localStorage.getItem(WORKERS_STORAGE_KEY);
+    const p = r ? JSON.parse(r) : [];
+    return Array.isArray(p) ? p.filter(w => w && w.name && w.wa) : [];
+  }catch(e){ return []; }
+}
+function persistWorkers(list){
+  try{ localStorage.setItem(WORKERS_STORAGE_KEY, JSON.stringify(list)); return true; }
+  catch(e){ return false; }
+}
+let workerDirectory = loadWorkers();
+function findWorkerByName(name){
+  const key = String(name || '').trim().toLowerCase();
+  if(!key) return null;
+  return workerDirectory.find(w => String(w.name).trim().toLowerCase() === key) || null;
+}
+function renderWorkerDirectory(){
+  const chips = document.getElementById('workerDirChips');
+  const cnt = document.getElementById('workerDirCount');
+  const dl = document.getElementById('workerNamesList');
+  if(cnt) cnt.textContent = workerDirectory.length;
+  if(dl){
+    dl.innerHTML = workerDirectory.map(w => `<option value="${escapeHtmlStr(w.name)}"></option>`).join('');
+  }
+  if(!chips) return;
+  if(!workerDirectory.length){
+    chips.innerHTML = '<span style="font-size:.71rem;color:var(--text-400)">Belum ada nomor WA worker tersimpan.</span>';
+    return;
+  }
+  chips.innerHTML = workerDirectory.map((w, i) => `
+    <span class="worker-chip">${escapeHtmlStr(w.name)} · ${escapeHtmlStr(w.wa)} <button type="button" data-del-worker="${i}" title="Hapus">×</button></span>
+  `).join('');
+  chips.querySelectorAll('[data-del-worker]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.delWorker, 10);
+      workerDirectory.splice(idx, 1);
+      persistWorkers(workerDirectory);
+      renderWorkerDirectory();
+    });
+  });
+}
+function bindWorkerDirForm(){
+  const addBtn = document.getElementById('workerDirAddBtn');
+  const nameInp = document.getElementById('workerDirName');
+  const waInp = document.getElementById('workerDirWa');
+  if(!addBtn || !nameInp || !waInp || addBtn.dataset.bound) return;
+  addBtn.dataset.bound = '1';
+  const doAdd = () => {
+    const name = nameInp.value.trim();
+    const wa = normalizeWorkerWa(waInp.value);
+    if(!name){ showToast('Isi nama worker dulu.', 'error'); nameInp.focus(); return; }
+    if(wa.length < 9){ showToast('Nomor WA worker tidak valid.', 'error'); waInp.focus(); return; }
+    const existingIdx = workerDirectory.findIndex(w => w.name.toLowerCase() === name.toLowerCase());
+    if(existingIdx >= 0) workerDirectory[existingIdx] = { name, wa };
+    else workerDirectory.push({ name, wa });
+    persistWorkers(workerDirectory);
+    renderWorkerDirectory();
+    nameInp.value = '';
+    waInp.value = '';
+    showToast(`No. WA ${name} (${wa}) disimpan.`, 'success');
+  };
+  addBtn.addEventListener('click', doAdd);
+  waInp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); doAdd(); } });
+}
+function buildWorkerOrderWaUrl(o, workerName){
+  const found = findWorkerByName(workerName);
+  const rawTotal = (typeof o.total === 'number' || /^\d+$/.test(String(o.total || '').trim()))
+    ? Number(o.total) : 0;
+  const totalStr = rawTotal > 0 ? formatRupiah(rawTotal) : String(o.total || 'Rp 0');
+  const hakWorkerStr = rawTotal > 0 ? formatRupiah(Math.round(rawTotal * 0.9)) : '-';
+  const lines = [
+    `*ORDER JOKI — ${storeSettings.storeName || 'PAKJON JOKI'}*`,
+    workerName ? `Worker: ${workerName}` : null,
+    `Invoice: ${o.invoice}`,
+    `Layanan: ${o.service} (${o.qty})`,
+    o.rankRoute ? `Rute: ${o.rankRoute}` : null,
+    `User ID / Server: ${o.userId || '-'}`,
+    `WA Customer: ${o.wa || '-'}`,
+    `Total Order: ${totalStr}`,
+    `Hak Worker (90%): ${hakWorkerStr}`,
+    `Status: ${o.status || 'Pending'}`,
+    '',
+    'Kalau sudah mulai / selesai kabari ya 🙏'
+  ].filter(Boolean);
+  const text = encodeURIComponent(lines.join('\n'));
+  const url = found ? `https://wa.me/${found.wa}?text=${text}` : `https://wa.me/?text=${text}`;
+  return { url, found };
+}
 function generateInvoice(){ const d = new Date(); const ymd = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; const rand = Math.floor(100 + Math.random()*900); return `PJ-${ymd}-${rand}`; }
 function loadSettings(){
   try{
@@ -3300,6 +3429,8 @@ document.getElementById('cekTrxSearchBtn').addEventListener('click', () => rende
 document.getElementById('cekTrxInput').addEventListener('keydown', e => { if(e.key === 'Enter') renderCekTrxResults(e.target.value); });
 
 function renderAdminOrders(){
+  bindWorkerDirForm();
+  renderWorkerDirectory();
   const wrap = document.getElementById('adminOrderList');
   const cnt = document.getElementById('adminOrderCount');
   if(!wrap) return;
@@ -3317,8 +3448,9 @@ function renderAdminOrders(){
       </div>
       <div class="admin-order-actions" style="flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:5px">
-          <input type="text" class="input" style="padding:6px 9px;font-size:.75rem;width:120px" placeholder="Nama worker" value="${escapeHtmlStr(o.worker || '')}" data-order-worker="${idx}">
+          <input type="text" list="workerNamesList" class="input" style="padding:6px 9px;font-size:.75rem;width:120px" placeholder="Nama worker" value="${escapeHtmlStr(o.worker || '')}" data-order-worker="${idx}">
           <button type="button" class="worker-save-btn" data-save-worker="${idx}">Simpan</button>
+          <button type="button" class="worker-wa-btn" data-wa-worker="${idx}" title="Kirim detail order ke WhatsApp worker">Kirim WA</button>
         </div>
         <select class="select" style="padding:6px 28px 6px 9px;font-size:.76rem;width:auto" data-order-status="${idx}">
           ${['Pending','Proses','Selesai','Batal'].map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
@@ -3360,6 +3492,21 @@ function renderAdminOrders(){
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.saveWorker, 10);
       syncWorker(idx, true);
+    });
+  });
+  wrap.querySelectorAll('[data-wa-worker]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.waWorker, 10);
+      const inp = wrap.querySelector(`[data-order-worker="${idx}"]`);
+      const wName = inp ? inp.value.trim() : (orders[idx].worker || '');
+      if(wName && (orders[idx].worker || '') !== wName) syncWorker(idx, false);
+      const { url, found } = buildWorkerOrderWaUrl(orders[idx], wName);
+      window.open(url, '_blank', 'noopener');
+      if(found){
+        showToast(`Membuka WA ke ${found.name} (${found.wa}).`, 'success');
+      }else{
+        showToast('No. WA worker belum tersimpan — pilih kontak manual di WA atau simpan dulu di Daftar No. WA Worker.', 'success');
+      }
     });
   });
   wrap.querySelectorAll('[data-order-worker]').forEach(inp => {
